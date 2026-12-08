@@ -2809,6 +2809,11 @@ check_modern_formats(const uint8_t *sig, const size_t nread,
 	&& sig[3] == 0xFB && sig[4] == 0x00) /* .qcow2 */
 		return "application/x-qemu-disk";
 
+	if (nread > 3 && ((sig[0] == 'h' && sig[1] == 's' && sig[2] == 'q'
+	&& sig[3] == 's') || (sig[0] == 's' && sig[1] == 'q' && sig[2] == 's'
+	&& sig[3] == 'h')))
+		return "application/vnd.squashfs";
+
 	if (nread > 3 && sig[0] == '7' && sig[1] == 'k' && sig[2] == 'S'
 	&& sig[3] == 't')
 		return "application/x-zpaq";
