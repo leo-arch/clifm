@@ -1468,7 +1468,7 @@ create_prompts_file(const char *file)
 	int fd;
 	FILE *fp = open_fwrite(file, &fd);
 	if (!fp) {
-		err('w', PRINT_PROMPT, "%s: Cannot create prompts file: '%s': %s\n"
+		err('w', PRINT_PROMPT, "%s: Cannot create prompt file '%s': %s\n",
 			PROGRAM_NAME, file, strerror(errno));
 		return FUNC_FAILURE;
 	}
