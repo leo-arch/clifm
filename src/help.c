@@ -512,7 +512,7 @@ quick_help(const char *topic)
 
 	if (*p == 'l' && strcmp(p, "less") == 0) {
 		const char *cmd[] =
-			{pager_app, "-FIRXP?e\\(END\\):CLIFM", tmp_file, NULL};
+			{pager_app, "-IRXP?e\\(END\\):CLIFM", tmp_file, NULL};
 		ret = launch_execv(cmd, FOREGROUND, E_NOFLAG);
 	} else {
 		const char *cmd[] = {pager_app, tmp_file, NULL};
