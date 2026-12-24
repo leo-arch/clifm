@@ -4511,6 +4511,35 @@ is_ascii_string(const uint8_t *s, const size_t slen)
 	return 1;
 }
 
+/* Return 1 if the buffer S, of length SLEN, is ASCII or UTF-8 text, or zero
+ * otherwise. Use it for formats without a magic number, which are recognized
+ * mostly by the size of the file, so that text files are not taken for them. */
+static int
+is_text(const uint8_t *s, const size_t slen)
+{
+	if (!s)
+		return 0;
+
+	size_t cont_bytes = 0; /* Remaining UTF-8 continuation bytes */
+
+	for (size_t i = 0; i < slen; i++) {
+		if (cont_bytes > 0) {
+			if (!IS_UTF8_CONT_BYTE(s[i]))
+				return 0;
+			cont_bytes--;
+		} else if (s[i] >= 0x80) {
+			if (s[i] < 0xC2 || s[i] > 0xF4)
+				return 0;
+			cont_bytes = s[i] >= 0xF0 ? 3 : (s[i] >= 0xE0 ? 2 : 1);
+		} else if (s[i] == 0x7F || (s[i] < 0x20 && (s[i] < 0x09
+		|| s[i] > 0x0D) && s[i] != 0x1B)) {
+			return 0;
+		}
+	}
+
+	return 1;
+}
+
 static int
 is_ibm_dsk(const uint8_t *s, const size_t slen)
 {
@@ -5411,7 +5440,8 @@ check_legacy_formats(const char *file, const uint8_t *sig, const size_t nread,
 		const size_t columns = (size_t)sig[0];
 		const size_t rows = (size_t)sig[1];
 		if (columns > 0 && columns <= 80 && rows > 0 && rows <= 25
-		&& (size_t)file_size == 2 + columns * rows * 15 + 70)
+		&& (size_t)file_size == 2 + columns * rows * 15 + 70
+		&& is_text(sig, nread) == 0)
 			return "image/x-award-bioslogo";
 	}
 	if (nread > 6 && sig[0] == 'A' && sig[1] == 'W' && sig[2] == 'B'
@@ -7368,8 +7398,9 @@ check_legacy_formats(const char *file, const uint8_t *sig, const size_t nread,
 		const uint8_t columns = sig[0] + 1;
 		const uint8_t rows = sig[1] + 1;
 		const size_t cr = (size_t)columns * (size_t)rows;
-		if ((size_t)file_size == 2 + cr /* ANTIC 2 (.an2) */
+		if (((size_t)file_size == 2 + cr /* ANTIC 2 (.an2) */
 		|| (size_t)file_size == 7 + cr) /* ANTIC 4-5 (.an4/5) */
+		&& is_text(sig, nread) == 0)
 			return "image/x-atari-mad-studio-antic";
 	}
 	/* RECOIL: recoil.c:RECOIL_DecodeAtari8Spr */
@@ -7379,7 +7410,8 @@ check_legacy_formats(const char *file, const uint8_t *sig, const size_t nread,
 		return "image/x-atari-mad-studio-spr"; /* .spr */
 	/* RECOIL: recoil.c:RECOIL_DecodeMpl */
 	if (file_size >= 14 && file_size <= 174 && sig[0] > 0 && sig[0] <= 40
-	&& is_mad_studio_mpl(sig, nread, file_size) == 1)
+	&& is_mad_studio_mpl(sig, nread, file_size) == 1
+	&& is_text(sig, nread) == 0)
 		return "image/x-atari-mad-studio-mpl"; /* .mpl */
 	/* RECOIL: recoil.c:RECOIL_DecodeTl4 */
 	if (nread > 4 && sig[0] > 0 && sig[0] <= 4 && sig[1] > 0 && sig[1] <= 5
@@ -7482,7 +7514,8 @@ check_legacy_formats(const char *file, const uint8_t *sig, const size_t nread,
 
 	/* RECOIL: recoil.c:RECOIL_DecodeMonoArt */
 	if (nread > 3 && sig[0] > 0 && sig[0] < 30 && sig[1] > 0 && sig[1] < 64
-	&& (size_t)file_size == (3 + (((size_t)sig[0] + 1) * ((size_t)sig[1] + 1))))
+	&& (size_t)file_size == (3 + (((size_t)sig[0] + 1) * ((size_t)sig[1] + 1)))
+	&& is_text(sig, nread) == 0)
 		return "image/x-atari-art";
 
 	/* https://temlib.org/AtariForumWiki/index.php/GFA_Artist_file_format */
@@ -7504,7 +7537,7 @@ check_legacy_formats(const char *file, const uint8_t *sig, const size_t nread,
 	&& sig[6] == 0xFF && sig[7] == 0x5F)
 		return "image/x-atari-ige";
 
-	if (file_size == 3072) {
+	if (file_size == 3072 && is_text(sig, nread) == 0) {
 		if (is_spectrum_stl(sig, nread) == 1)
 			return "image/x-spectrum-stellar"; /* .stl */
 		if (is_atari_wnd(sig, nread) == 1)
