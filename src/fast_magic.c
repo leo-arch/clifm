@@ -48,6 +48,9 @@
 
 #define GSM_MIN_BYTES 1056
 
+/* Size of a ZIP local file header, not including the file name */
+#define ZIP_HEADER_SIZE 30
+
 /* Macros for VVC (H.266) file detection */
 #define VVC_IDR_W_RADL    7
 #define VVC_IDR_N_LP      8
@@ -156,10 +159,38 @@ FALLBACK:
 #endif
 }
 
+/* Return the offset of the ZIP local file header following the one found at
+ * offset I in the buffer S, or SLEN if there is none in the buffer. */
+static size_t
+get_next_zip_entry(const uint8_t *s, const size_t slen, const size_t i)
+{
+	const uint8_t gp_flag = s[i + 6]; /* General purpose bit flag */
+	const uint32_t comp_size = LE_U32(s + i + 18);
+	const size_t name_len = LE_U16(s + i + 26);
+	const size_t extra_len = LE_U16(s + i + 28);
+	const size_t data = i + ZIP_HEADER_SIZE + name_len + extra_len;
+
+	/* The size is stored after the data (bit 3), or in the extra field (ZIP64),
+	 * so that we need to search for the next header. */
+	const int unknown_size = (comp_size == UINT32_MAX
+		|| (comp_size == 0 && (gp_flag & 0x08)));
+	const size_t size = unknown_size ? 0 : (size_t)comp_size;
+
+	if (data >= slen || size >= slen - data)
+		return slen;
+
+	const size_t next = data + size;
+	if (!unknown_size && !(gp_flag & 0x08))
+		return next;
+
+	const uint8_t *p = xmemmem(s + next, slen - next, "PK\x03\x04", 4);
+	return p ? (size_t)(p - s) : slen;
+}
+
 static const char *
 check_zip_magic(const uint8_t *str, const size_t str_len)
 {
-	if (str_len <= 4) /* Only "PK\x03\x04" */
+	if (str_len < ZIP_HEADER_SIZE)
 		goto END;
 
 	/* A ZIP header is exacly 30 bytes. If there is a 'mimetype' tag,
@@ -173,50 +204,47 @@ check_zip_magic(const uint8_t *str, const size_t str_len)
 	&& memcmp(str + 30, "Payload", 7) == 0 && xmemmem(str + 38, 128, ".app/", 5))
 		return "application/x-ios-app";
 
-	/* STR starts with "PK\x03\x04" (4 bytes). Let's skip these bytes. */
-	const uint8_t *s = str + 4;
-	const size_t l = str_len - 4;
-
-	for (size_t i = 0; i < l - 1; i++) {
-		const size_t rem = l - i;
+	/* Check the names of the files in the archive, and nothing else: "word/",
+	 * for example, may also be found in the middle of a name ("password/"),
+	 * or in the contents of an uncompressed file (a DOCX file in a ZIP file). */
+	size_t i = 0;
+	while (i + ZIP_HEADER_SIZE < str_len
+	&& memcmp(str + i, "PK\x03\x04", 4) == 0) {
+		const uint8_t *s = str + i + ZIP_HEADER_SIZE;
+		const size_t name_len = LE_U16(str + i + 26);
+		const size_t rem = str_len - i - ZIP_HEADER_SIZE;
+		const size_t l = name_len < rem ? name_len : rem;
 
 		/* MS-Office */
-		if (rem >= 5 && s[i] == 'w' && s[i + 1] == 'o' && s[i + 4] == '/'
-		&& memcmp(s + i, "word/", 5) == 0)
+		if (l >= 5 && memcmp(s, "word/", 5) == 0)
 			return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-		if (rem >= 15 && s[i] == 'x' && s[i + 1] == 'l' && s[i + 2] == '/'
-		&& memcmp(s + i, "xl/workbook.xml", 15) == 0)
+		if (l >= 15 && memcmp(s, "xl/workbook.xml", 15) == 0)
 			return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-		if (rem >= 20 && s[i] == 'p' && s[i + 1] == 'p' && s[i + 3] == '/'
-		&& memcmp(s + i, "ppt/presentation.xml", 20) == 0)
+		if (l >= 20 && memcmp(s, "ppt/presentation.xml", 20) == 0)
 			return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
-		if (rem > 5 && s[i] == 'v' && s[i + 1] == 'i' && s[i + 2] == 's'
-		&& s[i + 3] == 'i' && s[i + 4] == 'o' && s[i + 5] == '/')
+		if (l >= 6 && memcmp(s, "visio/", 6) == 0)
 			return "application/vnd.ms-visio.drawing.main+xml";
 
 		/* Android APK */
-		if (rem >= 11 && s[i] == 'c' && s[i + 1] == 'l' && s[i + 7] == '.'
-		&& memcmp(s + i, "classes.dex", 11) == 0)
-			return "application/vnd.android.package-archive";
-		if (rem >= 19 && s[i] == 'A' && s[i + 7] == 'M' && s[i + 15] == '.'
-		&& memcmp(s + i, "AndroidManifest.xml", 19) == 0)
+		if ((l >= 11 && memcmp(s, "classes.dex", 11) == 0)
+		|| (l >= 19 && memcmp(s, "AndroidManifest.xml", 19) == 0))
 			return "application/vnd.android.package-archive";
 
 		/* Java archives */
-		if (rem >= 20 && s[i] == 'M' && s[i + 8] == '/' && s[i + 17] == '.'
-		&& memcmp(s + i, "META-INF/MANIFEST.MF", 20) == 0)
+		if (l >= 20 && memcmp(s, "META-INF/MANIFEST.MF", 20) == 0)
 			return "application/java-archive";
 
-		if (rem >= 7 && s[i] == '.' && s[i + 1] == 'n' && s[i + 2] == 'u'
-		&& memcmp(s + i, ".nuspec", 7) == 0)
+		if (l >= 7 && memcmp(s + l - 7, ".nuspec", 7) == 0
+		&& !memchr(s, '/', l))
 			return "application/vnd.nuget.package";
 
-		if (rem >= 16 && s[i] == '3' && s[i + 1] == 'D' && s[i + 2] == '/'
-		&& memcmp(s + i, "3D/3dmodel.model", 16) == 0)
+		if (l >= 16 && memcmp(s, "3D/3dmodel.model", 16) == 0)
 			return "model/3mf";
+
+		i = get_next_zip_entry(str, str_len, i);
 	}
 
 END:
