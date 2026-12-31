@@ -1143,18 +1143,27 @@ Recognized file types: (d)irectory, regular (f)ile, symbolic (l)ink,\n\
 
 #define SORT_USAGE "Change file sort preferences\n\n\
 \x1b[1mUSAGE\x1b[22m\n\
-  st [METHOD] [rev]\n\n\
-Available methods: 0=none, 1=name, 2=size, 3=atime, 4=btime,\n\
-5=ctime, 6=mtime, 7=version, 8=extension, 9=inode, 10=owner,\n\
-11=group, 12=blocks, 13=links, and 14=type.\n\n\
+  st [METHOD] [rev|asc|desc]\n\n\
+Available methods: 0=none, 1=name, 2=iname, 3=size, 4=atime,\n\
+5=btime, 6=ctime, 7=mtime, 8=version, 9=iversion, 10=extension,\n\
+11=iextension, 12=inode, 13=owner, 14=group, 15=blocks, 16=links,\n\
+and 17=type\n\n\
+Note: Except for 'inode', method names starting with 'i' (e.g., iname)\n\
+are case insensitive.\n\n\
 \x1b[1mEXAMPLES\x1b[22m\n\
 - List files by size\n\
     st size (or 'st <TAB>' to select from a list)\n\
-    Numbers can be used as well (e.g. 'st 2')\n\
-- Revert the current sort order (e.g. z-a instead of a-z)\n\
+    Numbers can be used as well (e.g., 'st 2')\n\
+- Revert the current sort order (e.g., z-a instead of a-z)\n\
     st rev\n\
-- Both of the above at once\n\
-    st size rev\n\n\
+- Sort in ascending order (e.g., a-z)\n\
+    st asc\n\
+- Sort in descending order (e.g., z-a)\n\
+    st desc\n\
+- Sort by size and set the sort direction at once\n\
+    st size rev\n\
+    st size asc\n\
+    st size desc\n\n\
 Tip: Take a look at the configuration file for extra sort\n\
 options (ListDirsFirst, PrioritySortChar, ShowHiddenFiles)."
 

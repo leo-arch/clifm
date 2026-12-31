@@ -370,7 +370,7 @@ print_sort_method(void)
 	const char *name = num_to_sort_name(conf.sort, 0);
 
 	printf("%s%s%s%s", BOLD, name, NC,
-		(conf.sort_reverse == 1) ? " (reverse)" : "");
+		(conf.sort_reverse == 0) ? " (ascending)" : " (descending)");
 
 	if (conf.light_mode == 1 && !ST_IN_LIGHT_MODE(conf.sort)) {
 		printf(_(" (not available in light mode: using %s%s%s)\n"),
@@ -438,6 +438,14 @@ sort_function(char **arg)
 			conf.sort_reverse = !conf.sort_reverse;
 			return re_sort_files_list();
 		}
+		if (*arg[1] == 'a' && strcmp(arg[1], "asc") == 0) {
+			conf.sort_reverse = 0;
+			return re_sort_files_list();
+		}
+		if (*arg[1] == 'd' && strcmp(arg[1], "desc") == 0) {
+			conf.sort_reverse = 1;
+			return re_sort_files_list();
+		}
 
 		if (set_sort_by_name(&arg[1]) == FUNC_FAILURE)
 			return FUNC_FAILURE;
@@ -462,8 +470,14 @@ sort_function(char **arg)
 	if (n >= 0 && n <= SORT_TYPES) {
 		conf.sort = n;
 
-		if (arg[2] && *arg[2] == 'r' && strcmp(arg[2], "rev") == 0)
+		if (arg[2] && *arg[2] == 'r' && strcmp(arg[2], "rev") == 0) {
 			conf.sort_reverse = !conf.sort_reverse;
+		} else if (arg[2] && *arg[2] == 'a' && strcmp(arg[2], "asc") == 0) {
+			conf.sort_reverse = 0;
+		} else {
+			if (arg[2] && *arg[2] == 'd' && strcmp(arg[2], "desc") == 0)
+				conf.sort_reverse = 1;
+		}
 
 		update_autocmd_opts(AC_SORT);
 
