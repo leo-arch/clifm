@@ -3002,10 +3002,17 @@ load_link_info(const int fd, const filesn_t n)
 		return;
 	}
 
-	if (conf.long_view == 1)
+	if (conf.long_view == 1) {
 		set_long_attribs_link_target(n, &a);
-	else
+	} else {
 		file_info[n].size = FILE_SIZE(a);
+		switch (conf.sort) {
+		case SATIME: file_info[n].time = a.st_atime; break;
+		case SCTIME: file_info[n].time = a.st_ctime; break;
+		case SMTIME: file_info[n].time = a.st_mtime; break;
+		default: break;
+		}
+	}
 
 	/* We only need the symlink target name provided the target is not a
 	 * directory, because set_link_target_color() will check the filename
